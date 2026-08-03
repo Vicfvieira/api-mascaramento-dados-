@@ -1,0 +1,17 @@
+services:
+  mask-api:
+    build: .
+    image: api-mascaramento-dados:latest
+    container_name: api-mascaramento-dados
+    ports:
+      - "8000:8000"
+    environment:
+      MASK_API_HASH_SALT: ${MASK_API_HASH_SALT:-troque-este-valor-em-producao}
+      MASK_API_RATE_LIMIT: ${MASK_API_RATE_LIMIT:-100/minute}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
