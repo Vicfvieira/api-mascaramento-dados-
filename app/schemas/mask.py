@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -6,21 +6,25 @@ from app.core.masking.enums import MaskingRule
 
 
 class MaskJsonRequest(BaseModel):
-    data: Dict[str, Any] = Field(..., description="Objeto contendo os dados a serem mascarados.")
-    rules: Dict[str, MaskingRule] = Field(
-        ..., description="Mapeamento campo -> regra de mascaramento (CPF, CNPJ, EMAIL, PHONE, CREDIT_CARD, NAME, HASH)."
+    data: dict[str, Any] = Field(..., description="Objeto contendo os dados a serem mascarados.")
+    rules: dict[str, MaskingRule] = Field(
+        ...,
+        description=(
+            "Mapeamento campo -> regra de mascaramento "
+            "(CPF, CNPJ, EMAIL, PHONE, CREDIT_CARD, NAME, HASH)."
+        ),
     )
 
     @field_validator("data")
     @classmethod
-    def data_not_empty(cls, v: Dict[str, Any]) -> Dict[str, Any]:
+    def data_not_empty(cls, v: dict[str, Any]) -> dict[str, Any]:
         if not v:
             raise ValueError("O campo 'data' não pode estar vazio.")
         return v
 
     @field_validator("rules")
     @classmethod
-    def rules_not_empty(cls, v: Dict[str, MaskingRule]) -> Dict[str, MaskingRule]:
+    def rules_not_empty(cls, v: dict[str, MaskingRule]) -> dict[str, MaskingRule]:
         if not v:
             raise ValueError("O campo 'rules' não pode estar vazio.")
         return v
@@ -49,7 +53,7 @@ class MaskJsonRequest(BaseModel):
 
 class MaskJsonResponse(BaseModel):
     status: str = "success"
-    masked_data: Dict[str, Any]
+    masked_data: dict[str, Any]
 
 
 class MaskTextRequest(BaseModel):

@@ -1,4 +1,7 @@
-def test_mask_json_success(client):
+from fastapi.testclient import TestClient
+
+
+def test_mask_json_success(client: TestClient) -> None:
     payload = {
         "data": {
             "nome": "Maria Oliveira",
@@ -28,7 +31,7 @@ def test_mask_json_success(client):
     }
 
 
-def test_mask_json_passthrough_for_unruled_fields(client):
+def test_mask_json_passthrough_for_unruled_fields(client: TestClient) -> None:
     payload = {
         "data": {"cpf": "12345678900", "internal_id": 42},
         "rules": {"cpf": "CPF"},
@@ -38,25 +41,25 @@ def test_mask_json_passthrough_for_unruled_fields(client):
     assert response.json()["masked_data"]["internal_id"] == 42
 
 
-def test_mask_json_hash_rule(client):
+def test_mask_json_hash_rule(client: TestClient) -> None:
     payload = {"data": {"user_id": "abc-123"}, "rules": {"user_id": "HASH"}}
     response = client.post("/api/v1/mask/json", json=payload)
     assert response.status_code == 200
     assert response.json()["masked_data"]["user_id"].startswith("hash:")
 
 
-def test_mask_json_missing_field_returns_422(client):
+def test_mask_json_missing_field_returns_422(client: TestClient) -> None:
     payload = {"data": {"email": "a@b.com"}, "rules": {"cpf": "CPF"}}
     response = client.post("/api/v1/mask/json", json=payload)
     assert response.status_code == 422
 
 
-def test_mask_json_empty_data_rejected(client):
+def test_mask_json_empty_data_rejected(client: TestClient) -> None:
     response = client.post("/api/v1/mask/json", json={"data": {}, "rules": {"a": "CPF"}})
     assert response.status_code == 422
 
 
-def test_mask_json_invalid_rule_name_rejected(client):
+def test_mask_json_invalid_rule_name_rejected(client: TestClient) -> None:
     response = client.post(
         "/api/v1/mask/json",
         json={"data": {"cpf": "123"}, "rules": {"cpf": "NOT_A_RULE"}},
@@ -64,7 +67,7 @@ def test_mask_json_invalid_rule_name_rejected(client):
     assert response.status_code == 422
 
 
-def test_mask_json_invalid_value_for_rule(client):
+def test_mask_json_invalid_value_for_rule(client: TestClient) -> None:
     response = client.post(
         "/api/v1/mask/json",
         json={"data": {"cpf": "123"}, "rules": {"cpf": "CPF"}},

@@ -62,9 +62,10 @@ app/
 │       ├── strategies.py        # algoritmos puros de mascaramento por tipo de dado
 │       ├── engine.py             # aplica regras a um objeto JSON
 │       └── text_scanner.py      # detecta e mascara PII em texto livre (log anonymizer)
-├── schemas/                    # DTOs Pydantic (request/response)
+├── schemas/                    # DTOs Pydantic (request/response/erro)
 │   ├── health.py
-│   └── mask.py
+│   ├── mask.py
+│   └── errors.py                # ProblemDetail (RFC 7807)
 └── api/v1/
     ├── router.py
     └── endpoints/
@@ -108,9 +109,10 @@ Health check simples, sem autenticação.
 Mascara um objeto JSON dinâmico, dado um mapeamento `campo -> regra`.
 
 Campos presentes em `data` mas ausentes em `rules` são retornados sem alteração
-(passthrough). Campos referenciados em `rules` mas ausentes em `data`, ou valores em formato
-inválido para a regra (ex.: CPF com menos de 11 dígitos), geram `422 Unprocessable Entity`
-com o detalhe do(s) campo(s) com falha.
+(passthrough). Campos referenciados em `rules` mas ausentes em `data`, com valor nulo, com
+tipo não suportado (lista/objeto) ou em formato inválido para a regra (ex.: CPF com menos de
+11 dígitos), geram `422 Unprocessable Entity` no formato RFC 7807 com o detalhe do(s)
+campo(s) com falha.
 
 ### `POST /api/v1/mask/text`
 Anonimiza dados sensíveis encontrados em texto livre (ex.: linhas de log), preservando o
@@ -213,6 +215,27 @@ Resposta:
 }
 ```
 
+### Exemplo de erro (RFC 7807)
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/mask/json \
+  -H "Content-Type: application/json" \
+  -d '{"data": {"cpf": "123"}, "rules": {"cpf": "CPF"}}'
+```
+
+```json
+{
+  "type": "about:blank",
+  "title": "Erro de validação",
+  "status": 422,
+  "detail": "Falha ao mascarar um ou mais campos.",
+  "instance": "/api/v1/mask/json",
+  "errors": [
+    { "field": "cpf", "message": "CPF deve conter 11 dígitos numéricos." }
+  ]
+}
+```
+
 ## Segurança e performance
 
 - **Stateless / sem persistência:** a API não grava dados recebidos em banco de dados,
@@ -220,11 +243,43 @@ Resposta:
 - **Rate limiting:** limite configurável por IP (padrão `100/minute`, via
   `MASK_API_RATE_LIMIT`), implementado com [`slowapi`](https://github.com/laurents/slowapi).
   Excedentes recebem `429 Too Many Requests`.
-- **Tratamento de erros padronizado:** respostas de erro seguem o formato
-  `{"status": "error", "code": <int>, "message": "...", "details": ...}`, com `400`/`422`
-  para payloads inválidos e `429` para rate limiting.
-- **Validação de schema:** todo payload é validado via Pydantic antes de chegar à lógica de
-  mascaramento.
+- **Tratamento global de exceções (RFC 7807):** toda resposta de erro — validação de
+  schema (422), regra de negócio (422), rota inexistente (404), rate limit (429) ou falha
+  inesperada (500) — é normalizada pelos handlers em `app/core/errors.py` no formato
+  [Problem Details for HTTP APIs (RFC 7807)](https://www.rfc-editor.org/rfc/rfc7807), servida
+  com `Content-Type: application/problem+json`:
+  ```json
+  {
+    "type": "about:blank",
+    "title": "Erro de validação",
+    "status": 422,
+    "detail": "...",
+    "instance": "/api/v1/mask/json",
+    "errors": [{ "field": "cpf", "message": "..." }]
+  }
+  ```
+- **Validação na borda:** todo payload é validado por schemas Pydantic (tipos, campos
+  obrigatórios, dicionários não vazios) antes de alcançar a lógica de mascaramento; valores
+  nulos, vazios ou de tipo não suportado são rejeitados no core com mensagens específicas por
+  campo.
+- **Injeção de dependência:** o salt usado pela regra `HASH` é resolvido via
+  `Depends(get_settings)` nos endpoints, não lido de uma configuração global oculta — o que
+  permite sobrescrevê-lo em testes com `app.dependency_overrides` sem tocar variáveis de
+  ambiente.
+
+## Qualidade de código
+
+Tipagem estrita (mypy `--strict`), lint e formatação são obrigatórios em `app/` e `tests/`:
+
+```bash
+pip install -r requirements-dev.txt
+
+make lint        # ruff check
+make format      # black + ruff --fix
+make typecheck    # mypy --strict
+make test         # pytest -v
+make check        # lint + typecheck + test
+```
 
 ## Testes
 
@@ -233,8 +288,14 @@ pip install -r requirements-dev.txt
 pytest -v
 ```
 
-Os testes cobrem cada estratégia de mascaramento isoladamente e os dois endpoints de
-mascaramento, incluindo os exemplos oficiais desta especificação.
+A suíte cobre, para cada estratégia de mascaramento e os dois endpoints:
+- *happy path* (exemplos oficiais desta especificação);
+- *edge cases*: valores `None`, vazios, apenas espaços, listas/objetos aninhados e formatos
+  inválidos;
+- formato RFC 7807 das respostas de erro (`tests/test_error_format.py`), incluindo o
+  `429 Too Many Requests` do rate limiter;
+- injeção de dependência do salt de `HASH` via `app.dependency_overrides`
+  (`tests/test_dependency_injection.py`).
 
 ## Status
 

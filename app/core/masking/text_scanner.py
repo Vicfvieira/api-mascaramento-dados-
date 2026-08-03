@@ -7,11 +7,13 @@ more consecutive Title-Case words) and may miss single-word names or names
 written in ALL CAPS / all lowercase. For guaranteed accuracy on known
 fields, prefer POST /api/v1/mask/json.
 """
+
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, List, Pattern, Tuple
+from re import Pattern
 
 from app.core.masking.strategies import (
     mask_cnpj,
@@ -29,7 +31,7 @@ _CREDIT_CARD_RE = re.compile(r"\b(?:\d{4}[ ]){3}\d{4}\b|\b\d{16}\b")
 _PHONE_RE = re.compile(r"(?:\+?55\s?)?\(?\d{2}\)?[\s.-]?\d{4,5}-?\d{4}\b")
 _NAME_RE = re.compile(r"\b[A-ZÀ-Ý][a-zà-ÿ]+(?:\s+[A-ZÀ-Ý][a-zà-ÿ]+)+\b")
 
-_PATTERNS: List[Tuple[Pattern[str], Callable[[str], str]]] = [
+_PATTERNS: list[tuple[Pattern[str], Callable[[str], str]]] = [
     (_CNPJ_RE, mask_cnpj),
     (_CPF_RE, mask_cpf),
     (_EMAIL_RE, mask_email),
@@ -48,24 +50,26 @@ class _Match:
 
 
 def mask_text(text: str) -> str:
-    matches: List[_Match] = []
+    matches: list[_Match] = []
     for pattern, masker in _PATTERNS:
-        for m in pattern.finditer(text):
-            matches.append(_Match(m.start(), m.end(), masker, m.group()))
+        for regex_match in pattern.finditer(text):
+            matches.append(
+                _Match(regex_match.start(), regex_match.end(), masker, regex_match.group())
+            )
 
-    matches.sort(key=lambda m: (m.start, -(m.end - m.start)))
+    matches.sort(key=lambda item: (item.start, -(item.end - item.start)))
 
-    accepted: List[_Match] = []
+    accepted: list[_Match] = []
     last_end = -1
     for m in matches:
         if m.start >= last_end:
             accepted.append(m)
             last_end = m.end
 
-    pieces: List[str] = []
+    pieces: list[str] = []
     cursor = 0
     for m in accepted:
-        pieces.append(text[cursor:m.start])
+        pieces.append(text[cursor : m.start])
         try:
             pieces.append(m.masker(m.text))
         except Exception:

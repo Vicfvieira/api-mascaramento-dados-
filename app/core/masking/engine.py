@@ -1,6 +1,6 @@
-from typing import Any, Dict
+from collections.abc import Callable
+from typing import Any
 
-from app.core.config import get_settings
 from app.core.masking.enums import MaskingRule
 from app.core.masking.strategies import (
     MaskingValueError,
@@ -13,7 +13,7 @@ from app.core.masking.strategies import (
     mask_phone,
 )
 
-_STRATEGIES = {
+_STRATEGIES: dict[MaskingRule, Callable[[Any], str]] = {
     MaskingRule.CPF: mask_cpf,
     MaskingRule.CNPJ: mask_cnpj,
     MaskingRule.EMAIL: mask_email,
@@ -24,28 +24,35 @@ _STRATEGIES = {
 
 
 class MaskingValidationError(Exception):
-    def __init__(self, errors: Dict[str, str]):
+    def __init__(self, errors: dict[str, str]):
         self.errors = errors
         super().__init__("Falha ao aplicar regras de mascaramento.")
 
 
-def apply_rule(rule: MaskingRule, value: Any) -> str:
+def apply_rule(rule: MaskingRule, value: Any, hash_salt: str) -> str:
     if rule == MaskingRule.HASH:
-        settings = get_settings()
-        return mask_generic_hash(str(value), settings.hash_salt)
-    return _STRATEGIES[rule](str(value))
+        return mask_generic_hash(value, hash_salt)
+    return _STRATEGIES[rule](value)
 
 
-def mask_json(data: Dict[str, Any], rules: Dict[str, MaskingRule]) -> Dict[str, Any]:
-    masked_data: Dict[str, Any] = dict(data)
-    errors: Dict[str, str] = {}
+def mask_json(
+    data: dict[str, Any], rules: dict[str, MaskingRule], hash_salt: str
+) -> dict[str, Any]:
+    """Apply masking rules to a dict, field by field.
+
+    Fields present in `data` but absent from `rules` are returned unchanged
+    (passthrough). Raises MaskingValidationError, collecting every failing
+    field, if a rule references a missing field or an unmaskable value.
+    """
+    masked_data: dict[str, Any] = dict(data)
+    errors: dict[str, str] = {}
 
     for field, rule in rules.items():
         if field not in data:
             errors[field] = f"Campo '{field}' não encontrado em 'data'."
             continue
         try:
-            masked_data[field] = apply_rule(rule, data[field])
+            masked_data[field] = apply_rule(rule, data[field], hash_salt)
         except MaskingValueError as exc:
             errors[field] = str(exc)
 
