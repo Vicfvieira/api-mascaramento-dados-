@@ -348,4 +348,4 @@ A suíte cobre, para cada estratégia de mascaramento e os dois endpoints:
 
 ## Status
 
-Projeto educacional em evolução, com foco em boas práticas de proteção de dados pessoais.
+Projeto em evolução, com foco em boas práticas de proteção de dados pessoais.
