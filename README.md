@@ -1,5 +1,7 @@
 # API de Mascaramento e Anonimização de Dados (LGPD / GDPR)
 
+[![CI](https://github.com/Vicfvieira/api-mascaramento-dados-/actions/workflows/ci.yml/badge.svg)](https://github.com/Vicfvieira/api-mascaramento-dados-/actions/workflows/ci.yml)
+
 API RESTful **stateless** para mascaramento, pseudoanonimização e anonimização de dados
 sensíveis (PII — *Personally Identifiable Information*), construída com **Python + FastAPI**.
 
