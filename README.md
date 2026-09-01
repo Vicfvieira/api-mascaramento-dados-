@@ -115,6 +115,28 @@ tipo não suportado (lista/objeto) ou em formato inválido para a regra (ex.: CP
 11 dígitos), geram `422 Unprocessable Entity` no formato RFC 7807 com o detalhe do(s)
 campo(s) com falha.
 
+### `POST /api/v1/mask/json/batch`
+Aplica a mesma lógica de `/mask/json` a uma **lista** de objetos `{"data": ..., "rules": ...}`,
+reaproveitando a mesma engine de mascaramento, e retorna a lista de resultados na mesma ordem
+da requisição. Um item inválido (payload malformado ou valor que falha em uma regra) **não
+derruba o lote inteiro**: a resposta continua `200 OK` e o erro daquele item é reportado
+individualmente, com `status: "error"` e a lista de `errors` por campo; os demais itens são
+processados normalmente com `status: "success"`.
+
+```json
+{
+  "results": [
+    { "index": 0, "status": "success", "masked_data": { "cpf": "***.456.789-**" } },
+    {
+      "index": 1,
+      "status": "error",
+      "detail": "Falha ao mascarar um ou mais campos.",
+      "errors": [{ "field": "cpf", "message": "CPF deve conter 11 dígitos numéricos." }]
+    }
+  ]
+}
+```
+
 ### `POST /api/v1/mask/text`
 Anonimiza dados sensíveis encontrados em texto livre (ex.: linhas de log), preservando o
 restante do texto.

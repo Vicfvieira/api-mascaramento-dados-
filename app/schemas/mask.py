@@ -1,8 +1,9 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.masking.enums import MaskingRule
+from app.schemas.errors import FieldError
 
 
 class MaskJsonRequest(BaseModel):
@@ -62,3 +63,32 @@ class MaskTextRequest(BaseModel):
 
 class MaskTextResponse(BaseModel):
     masked_text: str
+
+
+class MaskJsonBatchItemResult(BaseModel):
+    """Resultado de um único item de um lote enviado a /mask/json/batch.
+
+    Um item inválido não derruba o lote inteiro: seu erro é reportado aqui,
+    no mesmo formato campo/mensagem usado nas respostas RFC 7807, enquanto os
+    demais itens do lote são processados normalmente.
+    """
+
+    index: int = Field(..., description="Posição do item no lote (baseada em zero).")
+    status: Literal["success", "error"] = Field(
+        ..., description="Resultado do processamento deste item específico."
+    )
+    masked_data: dict[str, Any] | None = Field(
+        default=None, description="Dados mascarados; presente quando status é 'success'."
+    )
+    detail: str | None = Field(
+        default=None, description="Explicação legível do erro; presente quando status é 'error'."
+    )
+    errors: list[FieldError] | None = Field(
+        default=None, description="Erros por campo; presente quando status é 'error'."
+    )
+
+
+class MaskJsonBatchResponse(BaseModel):
+    results: list[MaskJsonBatchItemResult] = Field(
+        ..., description="Resultado de cada item do lote, na mesma ordem da requisição."
+    )
