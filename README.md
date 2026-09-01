@@ -16,6 +16,7 @@ apoiando a conformidade com a **LGPD** (Lei Geral de Proteção de Dados) e o **
 - [Instalação e execução](#instalação-e-execução)
 - [Exemplos de requisição](#exemplos-de-requisição)
 - [Segurança e performance](#segurança-e-performance)
+- [Considerações de produção](#considerações-de-produção)
 - [Testes](#testes)
 
 ## Arquitetura
@@ -266,6 +267,30 @@ curl -s -X POST http://localhost:8000/api/v1/mask/json \
   `Depends(get_settings)` nos endpoints, não lido de uma configuração global oculta — o que
   permite sobrescrevê-lo em testes com `app.dependency_overrides` sem tocar variáveis de
   ambiente.
+
+## Considerações de produção
+
+Esta API foi construída como um serviço stateless de transformação de dados; por design,
+seus endpoints são **públicos** (sem autenticação) e não emitem nenhum log próprio além do
+que a infraestrutura de execução (ex.: logs de acesso do servidor ASGI) já produzir. Isso é
+adequado para uma demonstração, mas duas lacunas precisariam ser fechadas antes de expor este
+serviço em um ambiente de produção real:
+
+- **Autenticação entre serviços.** Hoje qualquer cliente com acesso de rede ao serviço pode
+  chamar `/api/v1/mask/*` sem se identificar. Em produção, o acesso deveria ser restrito a
+  chamadores confiáveis — por exemplo, **API key** (um header como `X-API-Key`, validado
+  contra um segredo por serviço consumidor) para integrações simples entre times, ou
+  **mTLS** entre serviços internos quando o ambiente já possui uma malha de certificados
+  (service mesh), o que evita a distribuição e rotação manual de chaves compartilhadas.
+- **Auditoria de chamadas.** Para investigar incidentes e demonstrar conformidade (quem
+  mascarou o quê e quando), seria necessário registrar metadados de cada requisição —
+  identidade do chamador, timestamp, endpoint, quais regras foram aplicadas e o resultado
+  (sucesso ou erro) — **sem jamais logar o valor original do dado sensível nem o valor já
+  mascarado**, já que ambos podem viabilizar reidentificação. Esse log de auditoria deveria
+  viver separado dos logs de aplicação padrão, com retenção e controle de acesso próprios.
+
+Nenhuma dessas duas mudanças foi implementada nesta versão; ficam registradas aqui como os
+próximos passos necessários para promover este serviço a produção.
 
 ## Qualidade de código
 
